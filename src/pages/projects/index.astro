@@ -1,13 +1,30 @@
 ---
-import { getCollection } from "astro:content";
+import { type CollectionEntry, getCollection } from "astro:content";
 import PageLayout from "@layouts/PageLayout.astro";
 import Container from "@components/Container.astro";
-import ArrowCard from "@components/ArrowCard.astro";
+import ProjectCard from "@components/ProjectCard.astro";
 import { PROJECTS } from "@consts";
 
-const projects = (await getCollection("projects"))
-  .filter(project => !project.data.draft)
+const data = (await getCollection("projects"))
+  .filter((project) => !project.data.draft)
   .sort((a, b) => b.data.date.valueOf() - a.data.date.valueOf());
+
+type Acc = {
+  [year: string]: CollectionEntry<"projects">[];
+};
+
+const projectsByYear = data.reduce((acc: Acc, project) => {
+  const year = project.data.date.getFullYear().toString();
+  if (!acc[year]) {
+    acc[year] = [];
+  }
+  acc[year].push(project);
+  return acc;
+}, {});
+
+const years = Object.keys(projectsByYear).sort(
+  (a, b) => parseInt(b) - parseInt(a),
+);
 ---
 
 <PageLayout title={PROJECTS.TITLE} description={PROJECTS.DESCRIPTION}>
@@ -16,15 +33,115 @@ const projects = (await getCollection("projects"))
       <div class="animate font-semibold text-black dark:text-white">
         Projects
       </div>
-      <ul class="animate flex flex-col gap-4">
+      <div class="space-y-8">
         {
-          projects.map((project) => (
-            <li>
-              <ArrowCard entry={project}/>
-            </li>
+          years.map((year) => (
+            <section class="animate space-y-4">
+              <div class="font-semibold text-black dark:text-white">
+                {year}
+              </div>
+              <ul class="flex flex-col gap-3">
+                {projectsByYear[year].map((project) => (
+                  <li>
+                    <ProjectCard entry={project} />
+                  </li>
+                ))}
+              </ul>
+            </section>
           ))
         }
-      </ul>
+      </div>
     </div>
   </Container>
+
+  <div
+    id="project-lightbox"
+    class="fixed inset-0 z-[100] hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4 sm:p-6"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="lightbox-title"
+  >
+    <div class="relative w-full max-w-3xl rounded-xl border border-white/15 bg-stone-900 text-stone-100 shadow-2xl overflow-hidden">
+      <button
+        id="lightbox-close"
+        type="button"
+        aria-label="Close image preview"
+        class="absolute top-3 right-3 z-10 flex size-8 items-center justify-center rounded-full bg-black/50 text-white/80 hover:bg-black/75 hover:text-white transition-colors"
+      >
+        &times;
+      </button>
+      <div class="bg-white p-4 sm:p-6 flex items-center justify-center max-h-[72vh]">
+        <img
+          id="lightbox-img"
+          src=""
+          alt=""
+          class="max-h-[65vh] w-auto max-w-full object-contain"
+        />
+      </div>
+      <div class="px-5 py-4 space-y-1 border-t border-white/10">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <div id="lightbox-title" class="font-semibold text-white"></div>
+          <div id="lightbox-period" class="text-xs font-mono text-white/60"></div>
+        </div>
+        <div id="lightbox-desc" class="text-sm text-white/75"></div>
+      </div>
+    </div>
+  </div>
 </PageLayout>
+
+<script>
+  function setupProjectLightbox() {
+    const modal = document.getElementById("project-lightbox");
+    const closeBtn = document.getElementById("lightbox-close");
+    const imgEl = document.getElementById("lightbox-img") as HTMLImageElement | null;
+    const titleEl = document.getElementById("lightbox-title");
+    const periodEl = document.getElementById("lightbox-period");
+    const descEl = document.getElementById("lightbox-desc");
+
+    if (!modal || !imgEl || !titleEl || !periodEl || !descEl) return;
+
+    const closeModal = () => {
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+      document.body.style.overflow = "";
+    };
+
+    const openModal = (btn: HTMLElement) => {
+      const src = btn.dataset.lightboxSrc ?? "";
+      const title = btn.dataset.lightboxTitle ?? "";
+      const period = btn.dataset.lightboxPeriod ?? "";
+      const desc = btn.dataset.lightboxDesc ?? "";
+
+      imgEl.src = src;
+      imgEl.alt = title;
+      titleEl.textContent = title;
+      periodEl.textContent = period;
+      descEl.textContent = desc;
+
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      document.body.style.overflow = "hidden";
+    };
+
+    document.querySelectorAll<HTMLElement>("[data-lightbox-trigger]").forEach((btn) => {
+      if (btn.dataset.lightboxBound) return;
+      btn.dataset.lightboxBound = "true";
+      btn.addEventListener("click", () => openModal(btn));
+    });
+
+    if (!modal.dataset.lightboxBound) {
+      modal.dataset.lightboxBound = "true";
+      closeBtn?.addEventListener("click", closeModal);
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) closeModal();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && !modal.classList.contains("hidden")) {
+          closeModal();
+        }
+      });
+    }
+  }
+
+  document.addEventListener("astro:page-load", setupProjectLightbox);
+</script>

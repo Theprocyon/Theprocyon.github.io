@@ -26,6 +26,9 @@ const projects = defineCollection({
     title: z.string(),
     description: z.string(),
     date: z.coerce.date(),
+    period: z.string().optional(),
+    image: z.string().optional(),
+    hasDetailPage: z.boolean().optional(),
     draft: z.boolean().optional(),
     demoURL: z.string().optional(),
     repoURL: z.string().optional()
